@@ -2,9 +2,9 @@
 
 ## Status and scope
 
-The foundation, Supabase integration layer, design system, email/password Auth experience, and dashboard presentation are implemented. The dashboard now has a read-only `trajets` repository for upcoming available rides; live access is blocked until its RLS migration is applied. The React audit found no authentication flow to migrate; the Auth UI is explicitly a new feature using the already-established Supabase primitives, not a recreation of existing React behavior. The original React application is unchanged. Search filters, publishing, booking, QR, messaging, and other data-backed feature workflows have not been implemented.
+The foundation, Supabase integration layer, design system, email/password Auth experience, dashboard, ride search/details, trip publishing, booking/reservation, driver decision/boarding, activity/history, profile view, and notification client flows are implemented. The React audit found no authentication flow to migrate; the Auth UI is new functionality. The original React application is unchanged. Required SQL migrations have not been applied, so live backend behavior is not verified. Messaging has no supplied schema, profile editing lacks an approved write policy, and QR generation/scanning is excluded.
 
-The React audit found a UI prototype with local/static data and no confirmed Supabase schema or authentication. The Flutter foundation now includes schema-independent Supabase Auth primitives, but no feature routes or workflows. It therefore does not encode inferred tables, fields, endpoints, policies, or workflows.
+The React audit found a UI prototype with local/static data and no confirmed Supabase schema or authentication. Flutter feature repositories use only the table and RPC contracts later supplied by the project owner. They remain dependent on unapplied SQL migrations and are not live-verified.
 
 ## Runtime and dependencies
 
@@ -82,7 +82,7 @@ lib/
     services/
 ```
 
-Each feature has `data/`, `domain/`, and `presentation/` folders. Empty feature folders are intentional scaffolding, not claims that a feature exists or is complete. Dashboard contains its presentation and navigation placeholders; it has no ride or activity data source.
+Each feature has `data/`, `domain/`, and `presentation/` folders. Empty feature folders are intentional scaffolding, not claims that a feature exists or is complete. Activity is derived from the signed-in user's reservations and published trips; no independent event table is assumed.
 
 The modules reflect audited UI/workflows and the requested candidate feature list. `rides/` now contains the verified ride model/repository for dashboard discovery. Messaging and QR modules are reserved because those capabilities were specifically audited; the React source does not implement them.
 
@@ -165,4 +165,4 @@ Error states take explicit user-facing messages; retry is optional and must be w
 
 ## Database and security boundary
 
-The project URL and client publishable key are configured. The owner supplied a five-table schema; the Flutter app uses only verified `trajets` columns for the dashboard preview and `utilisateurs` for profile synchronization. Local migrations define profile and read-only ride access but are not applied. Other data access remains blocked until its RLS/business contract is defined. Never copy React mock fields into database models or claim live access without testing against Supabase.
+The project URL and client publishable key are configured. The owner supplied the table/RPC contracts. Local migrations define profile synchronization, read access, reservations, notifications, and transaction-safe RPCs, but are unapplied. Never copy React mock fields into database models or claim live access without testing against Supabase.

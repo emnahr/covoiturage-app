@@ -2,12 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_navigation.dart';
 import '../../../core/widgets/app_responsive_layout.dart';
 import '../../auth/domain/auth_session.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../activity/presentation/activity_screen.dart';
+import '../../bookings/presentation/my_reservations_screen.dart';
+import '../../bookings/presentation/my_trips_screen.dart';
+import '../../notifications/presentation/notifications_screen.dart';
+import '../../profile/presentation/profile_screen.dart';
+import '../../ride_search/presentation/ride_search_screen.dart';
+import '../../trip_publishing/presentation/publish_trip_screen.dart';
+import 'dashboard_navigation.dart';
 import 'widgets/dashboard_available_rides.dart';
 import 'widgets/dashboard_hero.dart';
+import 'widgets/dashboard_reservations_preview.dart';
 import 'widgets/dashboard_placeholders.dart';
 import 'widgets/dashboard_top_bar.dart';
 
@@ -37,22 +47,28 @@ final _desktopNavigationItems = [
     icon: AppIcons.reservations,
   ),
   AppNavigationItem(
+    id: 'activity',
+    label: 'Activité et historique',
+    shortLabel: 'Activité',
+    icon: Icons.history_rounded,
+  ),
+  AppNavigationItem(
     id: 'trips',
     label: 'Mes trajets',
     shortLabel: 'Trajets',
     icon: AppIcons.trips,
   ),
   AppNavigationItem(
-    id: 'messages',
-    label: 'Messages',
-    shortLabel: 'Chat',
-    icon: AppIcons.messages,
-  ),
-  AppNavigationItem(
     id: 'profile',
     label: 'Profil et paramètres',
     shortLabel: 'Profil',
     icon: AppIcons.profile,
+  ),
+  AppNavigationItem(
+    id: 'notifications',
+    label: 'Notifications',
+    shortLabel: 'Alertes',
+    icon: AppIcons.notifications,
   ),
 ];
 
@@ -61,41 +77,9 @@ final _mobileNavigationItems = [
   _desktopNavigationItems[1],
   _desktopNavigationItems[2],
   _desktopNavigationItems[3],
+  _desktopNavigationItems[4],
   _desktopNavigationItems[6],
 ];
-
-const _featureDetails = {
-  'find': (
-    title: 'Recherche de trajets',
-    message: 'La recherche et les cartes de trajets seront migrées dans une étape dédiée.',
-    icon: Icons.search_rounded,
-  ),
-  'publish': (
-    title: 'Publier un trajet',
-    message: 'La publication ne sera proposée qu’après migration de son formulaire et de son contrat de données.',
-    icon: Icons.add_circle_outline_rounded,
-  ),
-  'reservations': (
-    title: 'Mes réservations',
-    message: 'Les réservations ne sont pas connectées à une source de données vérifiée.',
-    icon: Icons.calendar_month_rounded,
-  ),
-  'trips': (
-    title: 'Mes trajets',
-    message: 'La gestion des trajets dépend d’une fonctionnalité qui n’a pas encore été migrée.',
-    icon: Icons.directions_car_filled_outlined,
-  ),
-  'messages': (
-    title: 'Messages',
-    message: 'Aucune conversation n’est affichée : la messagerie n’est pas encore migrée.',
-    icon: Icons.chat_bubble_outline_rounded,
-  ),
-  'profile': (
-    title: 'Profil et paramètres',
-    message: 'Les données de profil et les préférences persistantes ne sont pas encore migrées.',
-    icon: Icons.person_outline_rounded,
-  ),
-};
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -106,11 +90,22 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _selectedDestination = 'home';
+  int _reservationsTab = 0;
+  String? _highlightedReservationId;
 
   @override
   Widget build(BuildContext context) {
     final sessionState = ref.watch(authSessionProvider);
     final session = sessionState.asData?.value;
+
+    ref.listen(dashboardNavigatorProvider, (_, request) {
+      if (request == null) return;
+      setState(() {
+        _selectedDestination = request.destination;
+        _reservationsTab = request.reservationsTab;
+        _highlightedReservationId = request.reservationId;
+      });
+    });
 
     return AppNavigationShell(
       items: _desktopNavigationItems,
@@ -118,13 +113,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       selectedId: _selectedDestination,
       onSelected: (id) => setState(() => _selectedDestination = id),
       footer: Text(
-        'Les autres sections seront ajoutées progressivement.',
+        'Wassalni',
         style: Theme.of(context).textTheme.bodySmall
             ?.copyWith(color: AppColors.inkForeground.withValues(alpha: 0.7)),
       ),
       child: _selectedDestination == 'home'
           ? _buildHome(sessionState, session)
-          : _buildFeaturePlaceholder(_selectedDestination),
+          : _buildDestination(_selectedDestination),
     );
   }
 
@@ -146,6 +141,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             DashboardTopBar(
               session: session,
               onSignOut: () => signOutFromDashboard(context, ref),
+              onNotifications: () =>
+                  setState(() => _selectedDestination = 'notifications'),
             ),
             if (sessionState.isLoading || sessionError != null) ...[
               const SizedBox(height: AppSpacing.md),
@@ -161,12 +158,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   setState(() => _selectedDestination = 'publish'),
             ),
             const SizedBox(height: AppSpacing.lg),
-            const DashboardSectionPlaceholder(
-              title: 'Recherche de trajets',
-              message:
-                  'La recherche complète et ses filtres sont la prochaine '
-                  'étape. Aucun résultat n’est simulé.',
-              icon: AppIcons.search,
+            AppCard(
+              onTap: () => setState(() => _selectedDestination = 'find'),
+              child: Row(
+                children: [
+                  const Icon(AppIcons.search, color: AppColors.primary),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Text(
+                      'Rechercher un trajet',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward_rounded),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
             AppResponsiveColumns(
@@ -180,11 +186,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     onSelect: (id) => setState(() => _selectedDestination = id),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  const DashboardSectionPlaceholder(
-                    title: 'Tes trajets',
-                    message:
-                        'Aucune réservation ou activité récente n’est chargée.',
-                    icon: AppIcons.reservations,
+                  DashboardReservationsPreview(
+                    onViewAll: () =>
+                        setState(() => _selectedDestination = 'reservations'),
                   ),
                 ],
               ),
@@ -195,24 +199,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     );
   }
 
-  Widget _buildFeaturePlaceholder(String id) {
-    final details = _featureDetails[id];
-    if (details == null) {
-      return DashboardFeaturePlaceholder(
-        title: 'Section indisponible',
-        description: 'Cette destination n’est pas encore configurée.',
-        icon: Icons.info_outline_rounded,
-        onBack: () => setState(() => _selectedDestination = 'home'),
-      );
-    }
+  Widget _buildDestination(String id) => switch (id) {
+    'find' => const RideSearchScreen(),
+    'publish' => const PublishTripScreen(),
+    'reservations' => MyReservationsScreen(
+      key: ValueKey('reservations-$_reservationsTab-$_highlightedReservationId'),
+      initialTab: _reservationsTab,
+      highlightedReservationId: _highlightedReservationId,
+    ),
+    'activity' => const ActivityScreen(),
+    'trips' => const MyTripsScreen(),
+    'notifications' => const NotificationsScreen(),
+    'profile' => const ProfileScreen(),
+    _ => _buildFeaturePlaceholder(id),
+  };
 
-    return AppResponsiveContent(
-      child: DashboardFeaturePlaceholder(
-        title: details.title,
-        description: details.message,
-        icon: details.icon,
-        onBack: () => setState(() => _selectedDestination = 'home'),
-      ),
+  Widget _buildFeaturePlaceholder(String id) {
+    return DashboardFeaturePlaceholder(
+      title: 'Section indisponible',
+      description: 'Cette destination n’est pas configurée.',
+      icon: Icons.info_outline_rounded,
+      onBack: () => setState(() => _selectedDestination = 'home'),
     );
   }
 }

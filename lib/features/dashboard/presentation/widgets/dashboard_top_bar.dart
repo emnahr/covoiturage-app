@@ -4,8 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/errors/app_exception.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_empty_state.dart';
-import '../../../../core/widgets/app_modal.dart';
 import '../../../auth/domain/auth_session.dart';
 import '../../../auth/presentation/auth_action_controller.dart';
 
@@ -14,10 +12,12 @@ class DashboardTopBar extends ConsumerWidget {
     super.key,
     required this.session,
     required this.onSignOut,
+    required this.onNotifications,
   });
 
   final AuthSession? session;
   final VoidCallback onSignOut;
+  final VoidCallback onNotifications;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,18 +41,7 @@ class DashboardTopBar extends ConsumerWidget {
         ),
         IconButton(
           tooltip: 'Notifications',
-          onPressed: () => showAppModal<void>(
-            context: context,
-            title: 'Notifications',
-            eyebrow: 'À venir',
-            builder: (_) => const AppEmptyState(
-              icon: Icons.notifications_none_rounded,
-              title: 'Notifications non disponibles',
-              message:
-                  'Aucune notification n’est chargée. Cette section sera '
-                  'reliée lorsque la fonctionnalité sera migrée.',
-            ),
-          ),
+          onPressed: onNotifications,
           icon: const Icon(Icons.notifications_none_rounded),
         ),
         PopupMenuButton<String>(

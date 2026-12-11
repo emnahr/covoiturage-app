@@ -3,6 +3,14 @@ import '../domain/available_ride.dart';
 
 abstract final class AvailableRideMapper {
   static AvailableRide fromRow(Map<String, dynamic> row) {
+    final driverId = row['conducteur_id'];
+    if (driverId != null && driverId is! String) {
+      throw const DatabaseAppException(
+        'The ride driver identifier is invalid.',
+        code: 'RIDE_DRIVER_ID_INVALID',
+      );
+    }
+
     final id = _requiredString(row, 'id');
     final departure = _requiredString(row, 'depart');
     final destination = _requiredString(row, 'arrivee');
@@ -10,6 +18,13 @@ abstract final class AvailableRideMapper {
     final totalSeats = _requiredInt(row, 'places_totales');
     final availableSeats = _requiredInt(row, 'places_restantes');
     final feeValue = row['frais'];
+    final statusValue = row['statut'];
+    if (statusValue != null && statusValue is! String) {
+      throw const DatabaseAppException(
+        'The ride status is invalid.',
+        code: 'RIDE_STATUS_INVALID',
+      );
+    }
 
     if (feeValue is! num || !feeValue.isFinite) {
       throw const DatabaseAppException(
@@ -20,7 +35,7 @@ abstract final class AvailableRideMapper {
 
     final DateTime departureAt;
     try {
-      departureAt = DateTime.parse(departureAtValue);
+      departureAt = DateTime.parse(departureAtValue).toLocal();
     } on FormatException catch (error) {
       throw DatabaseAppException(
         'The ride departure time is invalid.',
@@ -31,12 +46,14 @@ abstract final class AvailableRideMapper {
 
     return AvailableRide(
       id: id,
+      driverId: driverId as String?,
       departure: departure,
       destination: destination,
       departureAt: departureAt,
       totalSeats: totalSeats,
       availableSeats: availableSeats,
       fee: feeValue.toDouble(),
+      status: statusValue ?? 'actif',
     );
   }
 

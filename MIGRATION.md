@@ -2,7 +2,7 @@
 
 ## Current checkpoint
 
-**Auth entry and profile synchronization code are implemented; live profile sync awaits its SQL migration and verification.** The dashboard now reads upcoming available rides from the verified `trajets` columns when the ride-discovery RLS migration is applied. Ride search, details, publishing, reservations, and other remaining workflows are still incomplete. Auth was absent from React, so its UX is new functionality rather than a migration of existing React behavior.
+**Client-side screens and repository/RPC integrations are implemented for the currently supported ride, reservation, profile-view, notification, and activity workflows.** The SQL migrations have not been applied to Supabase, so these backend flows remain unverified and will not work against the remote project until the matching contract is installed. Auth was absent from React, so its UX is new functionality rather than a migration of existing React behavior.
 
 The original React application remains unchanged. The source audit found no Supabase client, auth flow, application API operations, QR workflow, or persistent ride/booking behavior. The project owner has since supplied the five-table Supabase schema and reported RLS disabled for those tables; this schema is documented below and in `docs/`, but live catalog metadata has not been independently inspected. The existing Supabase project URL and client-visible publishable key are configured as compile-time defaults.
 
@@ -108,18 +108,20 @@ Remaining auth dependency: validate sign-in, refresh-token expiry, and sign-out 
 
 | Feature | UI | Business logic | Backend | Tested |
 |---|---|---|---|---|
-| Dashboard | IMPLEMENTED | PARTIAL (auth-aware layout and available-ride preview; activity remains unimplemented) | IMPLEMENTED IN CODE for `trajets` read; blocked until RLS migration is applied and verified | IMPLEMENTED (empty/result widget coverage) |
-| Ride search | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; `trajets` supplied, query/access contract unverified | NOT STARTED |
-| Ride details | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; `trajets` and `utilisateurs` supplied, privacy projection unverified | NOT STARTED |
-| Publish a ride | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; `trajets` supplied, ownership and transition rules unverified | NOT STARTED |
-| Bookings and reservations | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; `reservations` supplied, quantity/status/atomicity rules unresolved | NOT STARTED |
-| Activity and history | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; may be derived from supplied tables, event contract undefined | NOT STARTED |
-| Profile | PARTIAL (missing-profile completion UI) | PARTIAL (self-profile synchronization) | IMPLEMENTED IN CLIENT; blocked until SQL migration is applied and verified | IMPLEMENTED (widget and mapper coverage) |
-| Notifications | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; no notification table in supplied schema; external service unverified | NOT STARTED |
-| Messaging | NOT STARTED | NOT STARTED | NOT IMPLEMENTED; no conversation/message table in supplied schema; external service unverified | NOT STARTED |
-| QR generation/scanning | EXCLUDED FROM THIS TASK | EXCLUDED FROM THIS TASK | NOT IMPLEMENTED | NOT STARTED |
+| Dashboard | IMPLEMENTED | Real upcoming rides, reservation preview, and history entry point | Read/policy migrations pending; no live query verified | Widget-tested |
+| Ride search/details | IMPLEMENTED | Route/date search, seat selection, atomic reservation request | `trajets` read and RPC migrations pending; driver profile is not exposed by the supplied safe read contract | Navigation and mapper tested |
+| Publish a ride | IMPLEMENTED | Validated form invokes ownership-checked publish RPC | RPC migration pending; edit/delete RPCs were not supplied | Navigation and RPC contract tested |
+| Bookings and reservations | IMPLEMENTED | Atomic seat allocation, duplicate guard, driver decision/cancellation, seat restoration, boarding attempt limit | RPC/RLS migration pending; passenger cancellation RPC not supplied | RPC contract unit-tested |
+| Activity and history | IMPLEMENTED | Combines the signed-in passenger's reservations and driver's own trips, sorted by departure date | Depends on the unapplied reservation and ride-read migrations | Repository combination tested |
+| Profile | PARTIAL (view and profile completion; profile editing unavailable) | Auth-UUID profile synchronization code | Profile migration pending; live sync not verified | Existing widget/mapper tests |
+| Notifications | IMPLEMENTED (list, read marker, passenger boarding code) | Reservation RPC events and recipient-owned read state | Table/RLS/functions migration pending; no live query verified | RPC/client tests pending |
+| Messaging | MISSING | NOT IMPLEMENTED | No conversation/message schema or API in the supplied contract | NOT TESTED |
+| Reviews and reports | MISSING | NOT IMPLEMENTED | `avis` and `signalements` are mapped but have no approved policy/workflow contract | NOT TESTED |
+| QR generation/scanning | EXCLUDED FROM THIS TASK | EXCLUDED FROM THIS TASK | NOT IMPLEMENTED | NOT TESTED |
 
-The dashboard ride preview is now wired to the `trajets` repository. Recent activity remains a placeholder because the supplied schema has no verified activity event contract. The local RLS migration grants authenticated read-only access to active trips with seats; review it against live policies/grants and apply it before using the dashboard query. Other migrations and remote schema changes remain unapplied. The supplied table/column list is documented, while constraints, grants, triggers, functions, actual RLS policies, and external services remain unverified.
+The client uses typed repositories and the owner-specified RPC names. The local SQL migration defines the missing reservation fields, `notifications`, RPCs, grants, and RLS. These are code artifacts, not evidence that the remote database has changed. Its preflight requires `trajets.date_heure` to be `timestamptz` and refuses to proceed if an existing reservation status check conflicts. The earlier supplied schema described `date_heure` as `timestamp`; verify and explicitly resolve that type difference before applying the workflow migration.
+
+Publishing supports creation only; the supplied RPC contract has no safe edit/delete operation. Driver details, passenger cancellation, payment, reviews, reports, profile editing, messaging, push/realtime notifications, and QR generation/scanning remain unavailable or out of scope. Do not treat these as working backend features.
 
 ### Auth task file changes
 
@@ -183,8 +185,10 @@ The client publishable key is intentionally client-visible. Live authentication 
 2. Verify a non-production email/password sign-in, session refresh/expiry, sign-out, and redirect behavior against Supabase.
 3. Apply and verify `supabase/migrations/20261210213000_auth_profile_sync.sql` before testing signup/profile synchronization against Supabase.
 4. Verify Auth signup, existing-account login, persisted sessions, and logout with a non-production account after applying the migration; do not share passwords in chat.
-5. Review and apply `20261210220000_authenticated_ride_discovery.sql` before dashboard trip data is used; do not expose any other table until its policies are defined and tested.
-6. Confirm product language/RTL requirements and QR scope before implementing those features.
+5. Review and apply the Auth/profile migration, then the ride-discovery migration, then `20261211100000_ride_reservation_workflows.sql` in Supabase SQL Editor. The latter must pass its existing-policy preflight.
+6. Smoke-test with two non-production accounts: publish, reserve multiple places, driver accepts, passenger receives code, driver validates code; test cancellation seat restoration and wrong-code lockout.
+7. Test notification ownership/RLS with a third-party account and verify legacy status constraints and the `date_heure` type.
+8. Messaging remains unavailable without an actual conversation/message schema. QR generation/scanning remains excluded.
 
 ## Outstanding issues
 
@@ -192,17 +196,17 @@ The client publishable key is intentionally client-visible. Live authentication 
 - Visual tokens use approximate sRGB conversions from the React OKLCH values; exact browser color management can differ slightly.
 - Material icons are close native equivalents for the React Lucide set, not identical glyphs.
 - Only a light theme is provided because the React application does not define a complete dark palette.
-- The project owner supplied the five-table schema and reported RLS disabled on all five tables. Table/column relationships are documented from that source; live grants, exact constraints, indexes, triggers, functions, and policies have not been independently inspected. A read-only `trajets` repository now exists, but its RLS migration is unapplied; the other feature tables are not queried.
+- The project owner supplied the five-table schema and reported RLS disabled on all five tables, then supplied the additional reservation/notification contract. Live grants, exact constraints, indexes, triggers, functions, and actual RLS policies have not been independently inspected. The UI and repositories are implemented, but all SQL migrations remain unapplied.
 - Flutter signup now sends the required `nom` as Auth user metadata. A database trigger and authenticated profile-completion RPC are defined in the generated migration, but they are not active until that SQL is applied.
 - Dashboard ride reads use verified trip columns, but the separate authenticated read RLS migration is not active until applied. Do not use the dashboard query against live data before applying it.
 - Existing profile rows whose UUID does not match `auth.users.id` are not automatically remapped. The migration adds a `NOT VALID` FK to enforce future writes; legacy mismatches require owner review before validating the constraint.
-- Booking quantity, status transitions, duplicate semantics, confirmation authority, and atomic seat accounting remain unresolved. Do not query or mutate reservations until the owner approves the contract.
-- Notifications, conversations, and messages have no tables in the supplied schema. External services are unverified.
+- Booking quantity, statuses, driver decision authority, code/hash behavior, and atomic seat accounting are implemented according to the latest owner-provided contract in the pending SQL migration; they are not live verified.
+- Messaging/conversations have no supplied table. The user-specified notifications contract is implemented locally but must be applied and RLS-tested.
 - The project REST OpenAPI endpoint requires a secret API key; only the publishable client key is configured. Do not work around this restriction with a service-role key in the Flutter client.
 - Supabase redirect URLs and real account behavior are not verified.
 - The dashboard is inaccessible without an authenticated session; live Supabase session restoration and expiry behavior remain unverified against the remote project.
 - Mobile emulator/simulator launch has not yet been verified.
-- Unimplemented feature directories are intentionally empty scaffolding.
+- Read-only and transaction-sensitive features depend on local SQL migrations being reviewed and applied to the existing Supabase project.
 
 ## Auth and profile synchronization
 
@@ -275,6 +279,77 @@ Validation:
 
 Backend status: both local migrations are unapplied and live Auth/ride reads are unverified. Apply the Auth/profile migration first, inspect current ride policies/grants, then apply the ride migration in Supabase SQL Editor. No live ride query has been run.
 
+## Search, publishing, reservations, boarding, profile, and notifications
+
+Implemented in the Flutter client against the latest owner-provided schema/RPC contract:
+- Search by departure and destination substrings, optional calendar date, future-only filtering, and result limit.
+- Ride details show only supplied fields. Seat count selection is bounded by the displayed availability; the server RPC rechecks capacity atomically.
+- Publishing validates route, future date/time, seats, and non-negative fee, then calls `wassalni_publier_trajet`.
+- Passenger reservation calls `wassalni_reserver_trajet`. `Mes réservations` shows persisted state through `wassalni_mes_reservations`.
+- `Mes trajets` loads driver-owned trips and requests. Drivers accept or cancel pending requests, cancel accepted reservations, and validate boarding codes; every write calls its owner-specified RPC.
+- Notification list/read state uses recipient-scoped rows. The boarding secret is rendered only inside the recipient's notification payload.
+- Profile view shows the authenticated user's synchronized `utilisateurs` data; editing remains unavailable because the supplied policy only allows profile read and completion.
+
+Created:
+- `lib/features/rides/domain/ride_repository.dart` (search/publish/owned-trip contract additions)
+- `lib/features/rides/data/supabase_ride_repository.dart` (search, read, and publishing RPC)
+- `lib/features/ride_search/presentation/ride_search_screen.dart`
+- `lib/features/trip_publishing/presentation/publish_trip_screen.dart`
+- `lib/features/bookings/domain/booking_repository.dart`
+- `lib/features/bookings/domain/ride_reservation.dart`
+- `lib/features/bookings/data/supabase_booking_repository.dart`
+- `lib/features/bookings/presentation/booking_providers.dart`
+- `lib/features/bookings/presentation/my_reservations_screen.dart`
+- `lib/features/bookings/presentation/my_trips_screen.dart`
+- `lib/features/activity/domain/activity_item.dart`
+- `lib/features/activity/domain/activity_repository.dart`
+- `lib/features/activity/data/composite_activity_repository.dart`
+- `lib/features/activity/presentation/activity_providers.dart`
+- `lib/features/activity/presentation/activity_screen.dart`
+- `lib/features/notifications/domain/app_notification.dart`
+- `lib/features/notifications/domain/notification_repository.dart`
+- `lib/features/notifications/data/supabase_notification_repository.dart`
+- `lib/features/notifications/presentation/notification_providers.dart`
+- `lib/features/notifications/presentation/notifications_screen.dart`
+- `lib/features/profile/presentation/profile_screen.dart`
+- `lib/features/dashboard/presentation/widgets/dashboard_reservations_preview.dart`
+- `test/booking_repository_test.dart`
+- `test/activity_repository_test.dart`
+- `../supabase/migrations/20261211100000_ride_reservation_workflows.sql`
+
+Modified:
+- `lib/features/dashboard/presentation/dashboard_screen.dart`
+- `lib/features/dashboard/presentation/widgets/dashboard_placeholders.dart`
+- `lib/features/rides/domain/available_ride.dart`
+- `lib/features/rides/data/available_ride_mapper.dart`
+- `lib/features/dashboard/presentation/widgets/dashboard_top_bar.dart`
+- `lib/features/dashboard/presentation/widgets/dashboard_placeholders.dart`
+- `lib/features/rides/domain/available_ride.dart`
+- `lib/features/rides/data/available_ride_mapper.dart`
+- `lib/features/rides/presentation/ride_providers.dart`
+- `test/dashboard_test.dart`
+- `supabase/migrations/20261210213000_auth_profile_sync.sql` — use the requested `wassalni_sync_auth_user_profile` trigger/function name and keep it active for Auth insert/update.
+- `README.md`, `ARCHITECTURE.md`, and this tracker.
+- Related database mapping, security, and gap documentation.
+
+The workflow migration adds reservation quantity/hash/attempt/boarding fields, notification storage, authenticated read policies, and these exact RPCs:
+- `wassalni_publier_trajet(p_depart text, p_arrivee text, p_date_heure timestamptz, p_places_totales integer, p_frais numeric) returns text`
+- `wassalni_reserver_trajet(p_trajet_id uuid, p_nombre_places integer) returns text`
+- `wassalni_lister_demandes_conducteur() returns setof jsonb`
+- `wassalni_decider_reservation(p_reservation_id uuid, p_decision text) returns void`
+- `wassalni_verifier_embarquement(p_reservation_id uuid, p_code_secret text) returns boolean`
+- App read projection: `wassalni_mes_reservations() returns setof jsonb`
+
+The SQL enforces reservation creation under a trip row lock, checks available capacity and duplicate active requests, adjusts seats once per transition, checks driver ownership, stores only a boarding-code hash in `reservations`, and caps invalid attempts at five. The passenger receives the secret in their own notification payload. Table writes are not exposed to Flutter.
+
+Validation:
+- `dart format lib test`: passed.
+- `flutter analyze`: passed with no issues.
+- `flutter test --reporter=compact`: passed, 40 tests.
+- `flutter build apk --debug`: passed; `build/app/outputs/flutter-apk/app-debug.apk` generated.
+
+Backend status: no SQL was applied and no live Supabase RPC or policy was tested. Review all three migrations in order, verify the existing status checks and `date_heure` type, apply in the existing SQL Editor, and run the two-account scenarios before relying on this flow. The workflow migration aborts if it finds unrelated existing policies on the affected tables.
+
 ## Supabase schema and security audit (documentation only)
 
 At that audit checkpoint, the schema and security review used the owner-supplied SQL Editor schema as its source of truth and did not modify Flutter source or the remote database. A later Auth/profile task added a local migration; no remote schema, grants, RLS policies, triggers, or functions have been changed. Approval is required before applying database changes.
@@ -293,4 +368,4 @@ Modified:
 Validation:
 - Documentation-only changes; Flutter analyze and tests were not run because no Dart source changed.
 
-At the time of this audit, further feature work awaited security review. Current next step: apply and verify the two local migrations; then continue with Ride Search. Reservations, notifications, messaging, and QR still require verified backend contracts and are not implemented.
+At the time of this audit, feature work awaited security review. Current next step: review/apply the three local migrations and execute live two-user acceptance tests. Messaging remains unavailable without its own schema; QR remains out of scope.

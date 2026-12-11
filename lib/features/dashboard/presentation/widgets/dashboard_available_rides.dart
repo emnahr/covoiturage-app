@@ -7,6 +7,7 @@ import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_empty_state.dart';
 import '../../../../core/widgets/app_error_state.dart';
 import '../../../../core/widgets/app_loading_state.dart';
+import '../../../ride_search/presentation/ride_search_screen.dart';
 import '../../../rides/domain/available_ride.dart';
 import '../dashboard_ride_provider.dart';
 
@@ -68,7 +69,14 @@ class _AvailableRideTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    return InkWell(
+      onTap: () => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => RideDetailsSheet(ride: ride),
+      ),
+      child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Icon(Icons.route_outlined, color: AppColors.primary),
@@ -96,7 +104,9 @@ class _AvailableRideTile extends StatelessWidget {
           _formatFee(ride.fee),
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const Icon(Icons.chevron_right_rounded),
       ],
+      ),
     );
   }
 

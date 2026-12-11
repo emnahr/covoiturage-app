@@ -14,7 +14,7 @@ import 'support/fake_profile_repository.dart';
 
 void main() {
   testWidgets(
-    'mobile dashboard uses compact navigation and safe placeholders',
+    'mobile dashboard navigates to implemented search and publish forms',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -32,8 +32,13 @@ void main() {
       await tester.tap(find.text('Chercher'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Recherche de trajets'), findsOneWidget);
-      expect(find.text('Retour'), findsOneWidget);
+      expect(find.text('Trouver un trajet'), findsOneWidget);
+      expect(find.text('Recherchez un trajet'), findsOneWidget);
+
+      await tester.tap(find.text('Publier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Publier un trajet'), findsOneWidget);
+      expect(find.text('VILLE DE DÉPART'), findsOneWidget);
     },
   );
 

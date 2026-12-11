@@ -1,6 +1,6 @@
 # Wassalni Mobile
 
-Native Flutter application for the ride-booking app migration. It includes the authentication entry flow and dashboard presentation; ride and account data features remain unmigrated.
+Native Flutter application for the ride-booking app migration. It includes Supabase authentication/profile synchronization code, ride discovery and publishing, reservations/driver decisions/boarding, notifications, and responsive navigation.
 
 ## Requirements
 
@@ -39,9 +39,11 @@ flutter test
 
 Feature modules use `data/`, `domain/`, and `presentation/` boundaries. See [ARCHITECTURE.md](ARCHITECTURE.md) for dependency decisions, backend safeguards, and module inventory.
 
-Current status: app bootstrap, Riverpod, GoRouter, theme, logging/error handling, state widgets, Supabase initialization, email/password Auth services/UI, auth-aware navigation, and the dashboard presentation are implemented. The Auth UI is a new feature, not a React migration: the original React app has no authentication flow. The dashboard's ride, booking, activity, profile, and notification panels are placeholders; there are no database-table repositories or confirmed schema mappings.
+Current status: app bootstrap, Riverpod, GoRouter, design system, Auth, dashboard, ride search/details, trip publishing, booking/reservation flow, driver decisions and boarding verification, activity/history, profile viewing, and notification list/read states have client implementations. The Auth UI is new because React has no auth flow. The provided SQL migrations have not been applied to Supabase, so these backend flows are not yet live-verified.
 
-The `/auth` route provides Login, Sign Up, and password reset. The router redirects authenticated sessions to `/` and unauthenticated or expired sessions to `/auth`; `/account` provides the signed-in session and sign-out view. SDK integration is present, but live Supabase Auth behavior still requires verification against the project.
+The `/auth` route provides Login, Sign Up, and password reset. The router redirects authenticated sessions to `/` and unauthenticated or expired sessions to `/auth`; `/account` provides the signed-in session and sign-out view. The ride workflow uses the exact RPC names supplied by the owner. Apply and verify `../supabase/migrations/20261210213000_auth_profile_sync.sql`, `20261210220000_authenticated_ride_discovery.sql`, and `20261211100000_ride_reservation_workflows.sql` before using the features against live data. Never use a service-role key in the app.
+
+The database migration adds the reservation fields and notifications table required by the supplied flow, protects them with RLS, and makes transactional writes through authenticated RPCs. Activity/history is derived from the current user's reservations and published trips, not a fabricated event table. See [MIGRATION.md](MIGRATION.md) for what is implemented and how to verify it. Messaging has no supplied database contract; QR generation/scanning is not included. Editing/deleting published rides and passenger-initiated booking cancellation also lack approved RPC contracts.
 
 ## Design system
 
